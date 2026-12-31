@@ -30,7 +30,7 @@ jobs:
             LIVE_OK=0
             READY_OK=0
             DB_OK=0
-            curl -fsS --max-time 10 "$BACKEND_URL/api/v1/health" | grep -q '"status":"ok"' && HEALTH_OK=1 || true
+            curl -fsS --max-time 10 "$BACKEND_URL/api/v1/health" | grep -q '"status":"ok"' && curl -fsS --max-time 10 "$BACKEND_URL/api/v1/health" | grep -q '"version":"' && HEALTH_OK=1 || true
             curl -fsS --max-time 10 "$BACKEND_URL/api/v1/health/live" | grep -q '"status":"ok"' && LIVE_OK=1 || true
             curl -fsS --max-time 10 "$BACKEND_URL/api/v1/health/ready" | grep -q '"status":"ok"' && READY_OK=1 || true
             curl -fsS --max-time 10 "$BACKEND_URL/api/v1/health/database" | grep -q '"status":"ok"' && DB_OK=1 || true

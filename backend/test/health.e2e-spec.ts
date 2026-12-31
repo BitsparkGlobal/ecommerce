@@ -26,9 +26,10 @@ describe('Health endpoints (e2e)', () => {
     await app.close();
   });
 
-  it('GET /api/v1/health returns 200 and security headers', async () => {
+  it('GET /api/v1/health returns 200, version, and security headers', async () => {
     const response = await request(app.getHttpServer()).get('/api/v1/health').expect(200);
     expect(response.body.status).toBe('ok');
+    expect(typeof response.body.version).toBe('string');
     expect(typeof response.body.timestamp).toBe('string');
     expect(response.headers['x-request-id']).toBeDefined();
     expect(response.headers['x-content-type-options']).toBe('nosniff');

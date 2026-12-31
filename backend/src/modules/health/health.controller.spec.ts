@@ -1,5 +1,7 @@
 import { HttpStatus } from '@nestjs/common';
+import type { ConfigService } from '@nestjs/config';
 import type { Response } from 'express';
+import type { AppEnv } from '../../config/env.schema';
 import { DatabaseHealthService } from '../../database/database-health.service';
 import { HealthController } from './health.controller';
 
@@ -8,32 +10,49 @@ function createMockResponse() {
   return { res: { status } as unknown as Response, status };
 }
 
+function createMockConfig(version = '0.1.1') {
+  return {
+    get: jest.fn().mockReturnValue(version),
+  } as unknown as ConfigService<AppEnv, true>;
+}
+
 describe('HealthController', () => {
-  it('returns ok for health and live checks', () => {
-    const controller = new HealthController({
-      checkDatabase: jest.fn(),
-    } as unknown as DatabaseHealthService);
+  it('returns ok and version for health and live checks', () => {
+    const controller = new HealthController(
+      {
+        checkDatabase: jest.fn(),
+      } as unknown as DatabaseHealthService,
+      createMockConfig('0.1.1'),
+    );
 
     expect(controller.check().status).toBe('ok');
+    expect(controller.check().version).toBe('0.1.1');
     expect(controller.live().status).toBe('ok');
     expect(Number.isNaN(Date.parse(controller.check().timestamp))).toBe(false);
   });
 
   it('returns 200 when database is ready', async () => {
-    const controller = new HealthController({
-      checkDatabase: jest.fn().mockResolvedValue(true),
-    } as unknown as DatabaseHealthService);
+    const controller = new HealthController(
+      {
+        checkDatabase: jest.fn().mockResolvedValue(true),
+      } as unknown as DatabaseHealthService,
+      createMockConfig('0.1.1'),
+    );
     const { res, status } = createMockResponse();
 
     const body = await controller.ready(res);
     expect(status).toHaveBeenCalledWith(HttpStatus.OK);
     expect(body.status).toBe('ok');
+    expect(body.version).toBe('0.1.1');
   });
 
   it('returns 503 when database is unavailable', async () => {
-    const controller = new HealthController({
-      checkDatabase: jest.fn().mockResolvedValue(false),
-    } as unknown as DatabaseHealthService);
+    const controller = new HealthController(
+      {
+        checkDatabase: jest.fn().mockResolvedValue(false),
+      } as unknown as DatabaseHealthService,
+      createMockConfig('0.1.1'),
+    );
     const { res, status } = createMockResponse();
 
     const body = await controller.database(res);

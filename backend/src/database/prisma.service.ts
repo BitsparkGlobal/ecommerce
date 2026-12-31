@@ -78,16 +78,19 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
       return;
     }
 
-    try {
-      await this.$connect();
-      this.connected = true;
-      this.logger.log(JSON.stringify({ event: 'database_connected' }));
-    } catch (error) {
-      this.connected = false;
-      const reason = error instanceof Error ? redactString(error.message) : 'Unknown error';
-      this.logger.error(JSON.stringify({ event: 'database_connection_failed', error: reason }));
-      // Do not exit immediately on transient startup errors; readiness endpoint returns 503.
-    }
+    // Warm up the connection pool asynchronously so NestJS binds to PORT immediately
+    // without triggering Hostinger's 3-second listen() warning.
+    // /api/v1/health/ready and /api/v1/health/database always execute a real SELECT 1 ping.
+    void this.$connect()
+      .then(() => {
+        this.connected = true;
+        this.logger.log(JSON.stringify({ event: 'database_connected' }));
+      })
+      .catch((error: unknown) => {
+        this.connected = false;
+        const reason = error instanceof Error ? redactString(error.message) : 'Unknown error';
+        this.logger.error(JSON.stringify({ event: 'database_connection_failed', error: reason }));
+      });
   }
 
   async onModuleDestroy(): Promise<void> {

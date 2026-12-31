@@ -3,6 +3,7 @@ import { apiRequest } from '@/lib/api/client';
 
 export const healthResponseSchema = z.object({
   status: z.enum(['ok', 'error']),
+  version: z.string().optional(),
   timestamp: z.string(),
 });
 
