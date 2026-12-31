@@ -1,62 +1,65 @@
-# Bitspark Commerce starter
+# Bitspark Global AI E-Commerce Platform
 
-One GitHub repository, two independent Node.js 24 apps. The landing page checks the API from the browser. Replace it with your storefront when ready.
+Monorepo containing two independently installable, buildable, testable, and deployable Node.js 24 applications:
 
-## Run locally
+- `frontend/` — Next.js App Router (TypeScript strict, Tailwind CSS, TanStack Query, Zod)
+- `backend/` — NestJS API (TypeScript strict, Prisma ORM with MySQL/MariaDB adapter, Helmet, Throttler, Zod)
 
-Install Node.js 24 and Git. Open two terminals in the extracted ecommerce folder.
+## Target Production Topology
 
-Terminal 1
+| Application | Domain | Root Directory | Entry / Output |
+|---|---|---|---|
+| Frontend | `https://ecommerce.bitsparkglobal.com` | `frontend` | `.next` (`npm start`) |
+| Backend | `https://ecommercebac.bitsparkglobal.com` | `backend` | `dist/main.js` (`npm run start:prod`) |
 
-    cd backend
-    npm ci
-    npm run dev
+API base path: `/api/v1`
 
-Terminal 2
+Health endpoints:
+- `GET /api/v1/health`
+- `GET /api/v1/health/live`
+- `GET /api/v1/health/ready`
+- `GET /api/v1/health/database`
 
-    cd frontend
-    npm ci
-    npm run dev
+## Daily Developer Commands
 
-Open http://localhost:3000 and check for Connected. The API is at http://localhost:4000/api/health. Development defaults require no .env file.
+### Backend (`cd backend`)
+```bash
+npm ci
+cp .env.example .env
+npm run prisma:validate
+npm run prisma:generate
+npm run prisma:migrate:dev
+npm run dev
+npm run format:check
+npm run lint
+npm run typecheck
+npm run test
+npm run test:integration
+npm run test:e2e
+npm run build
+```
 
-## First push
+### Frontend (`cd frontend`)
+```bash
+npm ci
+cp .env.example .env.local
+npm run dev
+npm run format:check
+npm run lint
+npm run typecheck
+npm run test
+npm run build
+```
 
-Create an empty private repository called ecommerce under your personal GitHub account. Leave the README, license and gitignore options unchecked. In the extracted ecommerce directory containing both apps, replace YOUR_USERNAME and run
+## Branching & Deployment Workflow
 
-    git init -b main
-    git add .
-    git commit -m "Initialize Bitspark frontend and API"
-    git remote add origin https://github.com/YOUR_USERNAME/ecommerce.git
-    git push -u origin main
+- Production branch: `main`
+- Working branches: `feature/frontend-*`, `feature/backend-*`, `feature/database-*`, `fix/*`, `hotfix/*`
+- Open pull requests targeting `main` and wait for `Frontend CI` and `Backend CI` to pass before merging.
+- Hostinger deploys `frontend/` and `backend/` independently from `main`.
+- Production database migrations must use `npx prisma migrate deploy` (never `migrate reset`, `migrate dev`, or `db push --accept-data-loss`).
 
-Check that frontend, backend and .github appear at the repository root. Invite teammates through repository Settings > Collaborators.
+## Rollback Strategy
 
-## Hostinger Business
-
-Check that you have room for two websites. Each subdomain must be a standalone website. If already in use, back up existing files and DNS settings before changing anything. Use temporary domains for testing if necessary. Leave the main site alone.
-
-In hPanel go to Websites > Add website > I need a new site > Web app. Import your Git repository, authorize GitHub for this repository, choose main and select the app root. Repeat for the second app. Deploy the API first.
-
-| Setting | API | Website |
-|---|---|---|
-| Domain | ecommercebac.bitsparkglobal.com | ecommerce.bitsparkglobal.com |
-| Root directory | backend | frontend |
-| Framework | NestJS | Next.js |
-| Node.js | 24.x | 24.x |
-| Package manager | npm | npm |
-| Build | npm run build | npm run build |
-| Output | dist | .next |
-| Entry relative to app root | dist/main.js | Use Next.js preset |
-| Start if requested | npm start | npm start |
-| Environment variable | FRONTEND_URL=https://ecommerce.bitsparkglobal.com | NEXT_PUBLIC_API_URL=https://ecommercebac.bitsparkglobal.com |
-
-Use the npm install step with development dependencies included for TypeScript compilation. If configuring install manually use npm ci --include=dev. Leave PORT to the host. Set the variables before building, without trailing slashes. Never put secrets in NEXT_PUBLIC_ variables. Redeploy after changes.
-
-Follow any DNS instructions shown for each hostname in hPanel. Confirm HTTPS works on both. Visit https://ecommercebac.bitsparkglobal.com/api/health and expect {"status":"ok","service":"bitspark-api"}. Visit https://ecommerce.bitsparkglobal.com and check for Connected. If the API opens but the page reports Unavailable, verify both URLs, HTTPS and browser CORS errors.
-
-## Team workflow
-
-Use feature branches and pull requests. The included Actions workflow builds and checks both servers. Wait for green checks before merging. Hostinger watches main independently and can start both deployments as soon as main changes. A failed Actions check alone will not block a direct push. Check both deployment logs after merging. To verify automation, change the page heading and merge it. To roll back a normal commit, use git revert with its commit ID and push the revert.
-
-[Hostinger Node.js setup](https://www.hostinger.com/support/how-to-deploy-a-nodejs-website-in-hostinger/) · [Monorepo guide](https://www.hostinger.com/support/how-to-deploy-monorepos-with-npm-yarn-or-pnpm-on-hostinger/)
+- **Application rollback:** Use `git revert <commit-sha>` and push to `main` (or restore a previous deployment in Hostinger hPanel).
+- **Database rollback:** Reverting application code does not automatically reverse schema migrations. Prefer backward-compatible expand-and-contract migrations and forward-fix migrations.

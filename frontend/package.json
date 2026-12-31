@@ -1,23 +1,39 @@
 {
   "name": "bitspark-web",
+  "version": "0.1.0",
   "private": true,
-  "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start"
-  },
   "engines": {
     "node": "24.x"
   },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"tests/**/*.ts\" next.config.ts",
+    "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"tests/**/*.ts\" next.config.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test tests/*.unit.test.ts",
+    "test:e2e": "node --import tsx --test tests/smoke.e2e.ts"
+  },
   "dependencies": {
+    "@tanstack/react-query": "^5.109.0",
     "next": "^16.5.3",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "zod": "^4.1.0"
   },
   "devDependencies": {
+    "@eslint/eslintrc": "^3.3.1",
+    "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^24.19.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "eslint": "^9.30.0",
+    "eslint-config-next": "^16.5.3",
+    "prettier": "^3.6.2",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.18",
     "typescript": "^5.9.3"
   }
 }

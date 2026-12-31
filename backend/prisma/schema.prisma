@@ -1,0 +1,22 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+/// Minimal infrastructure model used exclusively in Phase 01 to verify
+/// database migrations, CRUD operations, transactions, and persistence.
+model InfrastructureCheck {
+  id             Int      @id @default(autoincrement())
+  verificationId String   @unique @map("verification_id") @db.VarChar(128)
+  status         String   @default("ok") @db.VarChar(32)
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@index([status])
+  @@map("infrastructure_checks")
+}

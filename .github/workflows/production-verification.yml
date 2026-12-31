@@ -1,0 +1,59 @@
+name: Production Verification
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-verification
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify live production endpoints
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      FRONTEND_URL: https://ecommerce.bitsparkglobal.com
+      BACKEND_URL: https://ecommercebac.bitsparkglobal.com
+
+    steps:
+      - name: Poll and verify backend health endpoints
+        run: |
+          echo "Checking backend health, live, ready, and database endpoints..."
+          for attempt in $(seq 1 12); do
+            HEALTH_OK=0
+            LIVE_OK=0
+            READY_OK=0
+            DB_OK=0
+            curl -fsS --max-time 10 "$BACKEND_URL/api/v1/health" | grep -q '"status":"ok"' && HEALTH_OK=1 || true
+            curl -fsS --max-time 10 "$BACKEND_URL/api/v1/health/live" | grep -q '"status":"ok"' && LIVE_OK=1 || true
+            curl -fsS --max-time 10 "$BACKEND_URL/api/v1/health/ready" | grep -q '"status":"ok"' && READY_OK=1 || true
+            curl -fsS --max-time 10 "$BACKEND_URL/api/v1/health/database" | grep -q '"status":"ok"' && DB_OK=1 || true
+            if [ "$HEALTH_OK" -eq 1 ] && [ "$LIVE_OK" -eq 1 ] && [ "$READY_OK" -eq 1 ] && [ "$DB_OK" -eq 1 ]; then
+              echo "All backend health endpoints are healthy (attempt $attempt)."
+              exit 0
+            fi
+            echo "Attempt $attempt incomplete (health=$HEALTH_OK live=$LIVE_OK ready=$READY_OK db=$DB_OK). Retrying in 15s..."
+            sleep 15
+          done
+          echo "::error::Backend health verification did not pass within bounded polling window."
+          exit 1
+
+      - name: Verify frontend HTTPS response
+        run: |
+          echo "Checking frontend URL: $FRONTEND_URL"
+          for attempt in $(seq 1 8); do
+            if curl -fsSL --max-time 10 "$FRONTEND_URL" | grep -q 'Bitspark Global'; then
+              echo "Frontend is reachable and serving Bitspark Global markup (attempt $attempt)."
+              exit 0
+            fi
+            echo "Attempt $attempt failed. Retrying in 15s..."
+            sleep 15
+          done
+          echo "::error::Frontend verification failed."
+          exit 1
