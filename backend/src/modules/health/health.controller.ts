@@ -5,6 +5,7 @@ import type { Response } from 'express';
 import type { AppEnv } from '../../config/env.schema';
 import { getReleaseId } from '../../config/release-info';
 import { DatabaseHealthService } from '../../database/database-health.service';
+import { Public } from '../auth/decorators/auth.decorators';
 
 interface HealthPayload {
   status: 'ok' | 'error';
@@ -13,6 +14,7 @@ interface HealthPayload {
   timestamp: string;
 }
 
+@Public()
 @Controller('health')
 export class HealthController {
   private readonly version: string;

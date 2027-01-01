@@ -14,9 +14,57 @@ describe('validateEnv', () => {
     expect(() =>
       validateEnv({
         NODE_ENV: 'production',
-        DATABASE_URL: 'mysql://user:pass@db.example.com:3306/ecommerce_db',
+        DATABASE_URL: 'mysql://user:pass@127.0.0.1:3306/u344760144_ecommerce_db',
       }),
     ).toThrow(/FRONTEND_URL/);
+  });
+
+  it('rejects localhost and non-HTTPS public origins in production', () => {
+    expect(() =>
+      validateEnv({
+        NODE_ENV: 'production',
+        DATABASE_URL: 'mysql://user:pass@127.0.0.1:3306/u344760144_ecommerce_db',
+        FRONTEND_URL: 'http://localhost:3000',
+      }),
+    ).toThrow(/FRONTEND_URL/);
+
+    expect(() =>
+      validateEnv({
+        NODE_ENV: 'production',
+        DATABASE_URL: 'mysql://user:pass@127.0.0.1:3306/u344760144_ecommerce_db',
+        FRONTEND_URL: 'https://ecommerce.bitsparkglobal.com',
+        API_URL: 'http://localhost:4000',
+      }),
+    ).toThrow(/API_URL/);
+
+    expect(() =>
+      validateEnv({
+        NODE_ENV: 'production',
+        DATABASE_URL: 'mysql://user:pass@127.0.0.1:3306/u344760144_ecommerce_db',
+        FRONTEND_URL: 'https://ecommerce.bitsparkglobal.com',
+        WEBAUTHN_ORIGIN: 'http://localhost:3000',
+      }),
+    ).toThrow(/WEBAUTHN_ORIGIN/);
+
+    expect(() =>
+      validateEnv({
+        NODE_ENV: 'production',
+        DATABASE_URL: 'mysql://user:pass@127.0.0.1:3306/u344760144_ecommerce_db',
+        FRONTEND_URL: 'https://ecommerce.bitsparkglobal.com',
+        WEBAUTHN_RP_ID: 'localhost',
+      }),
+    ).toThrow(/WEBAUTHN_RP_ID/);
+  });
+
+  it('rejects placeholder authentication secrets in production', () => {
+    expect(() =>
+      validateEnv({
+        NODE_ENV: 'production',
+        DATABASE_URL: 'mysql://user:pass@127.0.0.1:3306/u344760144_ecommerce_db',
+        FRONTEND_URL: 'https://ecommerce.bitsparkglobal.com',
+        JWT_ACCESS_SECRET: 'replace-with-64-char-random-secret-for-jwt-access-tokens',
+      }),
+    ).toThrow(/JWT_ACCESS_SECRET/);
   });
 
   it('rejects non-mysql DATABASE_URL schemes', () => {
@@ -28,11 +76,14 @@ describe('validateEnv', () => {
     ).toThrow(/mysql:\/\/ or mariadb:\/\//);
   });
 
-  it('normalizes FRONTEND_URL to origin without trailing slash', () => {
+  it('normalizes FRONTEND_URL to origin and allows server-local MariaDB 127.0.0.1 in production', () => {
     const env = validateEnv({
       NODE_ENV: 'production',
       FRONTEND_URL: 'https://ecommerce.bitsparkglobal.com/some/path/',
-      DATABASE_URL: 'mysql://user:pass@db.example.com:3306/ecommerce_db',
+      API_URL: 'https://ecommercebac.bitsparkglobal.com',
+      DATABASE_URL: 'mysql://user:pass@127.0.0.1:3306/u344760144_ecommerce_db',
+      WEBAUTHN_RP_ID: 'ecommerce.bitsparkglobal.com',
+      WEBAUTHN_ORIGIN: 'https://ecommerce.bitsparkglobal.com',
     });
     expect(env.FRONTEND_URL).toBe('https://ecommerce.bitsparkglobal.com');
   });
