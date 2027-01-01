@@ -59,15 +59,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     }
   }
 
-  isConfigured(): boolean {
-    return this.configured;
-  }
-
-  isConnected(): boolean {
-    return this.connected;
-  }
-
-  async onModuleInit(): Promise<void> {
+  onModuleInit(): void {
     if (!this.configured) {
       this.logger.warn(
         JSON.stringify({
