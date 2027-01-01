@@ -1,6 +1,6 @@
 import { getApiEndpoint, publicConfig } from '@/config/env';
 
-export class ApiClientError extends Error {
+class ApiClientError extends Error {
   readonly status?: number;
   readonly code: 'TIMEOUT' | 'NETWORK' | 'HTTP' | 'ABORTED' | 'INVALID_RESPONSE';
   readonly requestId?: string;

@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 const logLevels = ['fatal', 'error', 'warn', 'log', 'info', 'debug', 'verbose'] as const;
 
-export const envSchema = z.object({
+const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   APP_VERSION: z.string().trim().min(1).max(64).default('0.1.3'),

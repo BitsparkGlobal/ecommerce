@@ -142,3 +142,4 @@ jobs:
     uses: ./.github/workflows/production-verification.yml
     with:
       expected_version: ${{ needs.validate-source.outputs.expected_version }}
+      expected_release: ${{ needs.validate-source.outputs.candidate_sha }}

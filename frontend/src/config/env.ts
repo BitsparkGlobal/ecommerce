@@ -8,11 +8,13 @@ const envSchema = z.object({
     .transform((value) => value.replace(/\/+$/, ''))
     .optional(),
   NEXT_PUBLIC_APP_VERSION: z.string().trim().min(1).max(64).default('0.1.3'),
+  NEXT_PUBLIC_APP_RELEASE: z.string().trim().min(1).max(64).default('unknown'),
 });
 
 const parsed = envSchema.safeParse({
   NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL || undefined,
   NEXT_PUBLIC_APP_VERSION: process.env.NEXT_PUBLIC_APP_VERSION || undefined,
+  NEXT_PUBLIC_APP_RELEASE: process.env.NEXT_PUBLIC_APP_RELEASE || undefined,
 });
 
 if (!parsed.success) {
@@ -32,6 +34,7 @@ export const publicConfig = {
   apiUrl: parsed.data.NEXT_PUBLIC_API_URL ?? fallbackApiUrl,
   apiBasePath: '/api/v1',
   appVersion: parsed.data.NEXT_PUBLIC_APP_VERSION,
+  appRelease: parsed.data.NEXT_PUBLIC_APP_RELEASE,
   requestTimeoutMs: 10000,
 } as const;
 

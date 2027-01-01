@@ -105,8 +105,9 @@ export function StatusDashboard() {
           <p className="text-sm font-semibold tracking-tight text-[var(--ink)]">
             Bitspark Global <span className="font-normal text-[var(--muted)]">/ Commerce</span>
           </p>
-          <p className="mt-0.5 text-xs text-[var(--muted)]">
+          <p className="mt-0.5 text-xs text-[var(--muted)]" data-release={publicConfig.appRelease}>
             Infrastructure Release {publicConfig.appVersion}
+            {publicConfig.appRelease !== 'unknown' ? ` (${publicConfig.appRelease})` : ''}
           </p>
         </div>
         <StatusBadge state={overallState} label={overallLabel} />
