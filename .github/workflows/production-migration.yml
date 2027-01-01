@@ -6,6 +6,9 @@ on:
       candidate_sha:
         required: true
         type: string
+      has_migrations:
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -16,40 +19,48 @@ concurrency:
 
 jobs:
   migrate:
-    name: Execute restricted production migration
+    name: Execute restricted production migration (fail-closed)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: production
 
     steps:
-      - name: Check migration automation secret configuration
+      - name: Evaluate migration requirement and credentials (fail-closed)
         id: check
         env:
+          HAS_MIGRATIONS: ${{ inputs.has_migrations }}
           HAS_KEY: ${{ secrets.MIGRATION_SSH_KEY != '' }}
           HAS_HOST_KEY: ${{ secrets.MIGRATION_HOST_KEY != '' }}
         run: |
-          if [ "$HAS_KEY" = "true" ] && [ "$HAS_HOST_KEY" = "true" ]; then
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Restricted MIGRATION_SSH_KEY/MIGRATION_HOST_KEY secrets are not configured yet; skipping remote migration step."
+          if [ "$HAS_MIGRATIONS" != "true" ]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "No database migration changes detected in this release. Skipping remote migration safely."
+            exit 0
           fi
 
+          if [ "$HAS_KEY" != "true" ] || [ "$HAS_HOST_KEY" != "true" ]; then
+            echo "::error::FAIL-CLOSED: Candidate contains database migration changes, but MIGRATION_SSH_KEY and/or MIGRATION_HOST_KEY are not configured. Blocking production promotion."
+            exit 1
+          fi
+
+          echo "run=true" >> "$GITHUB_OUTPUT"
+          echo "Migration changes detected and restricted SSH secrets are present."
+
       - name: Download migration artifact
-        if: steps.check.outputs.enabled == 'true'
+        if: steps.check.outputs.run == 'true'
         uses: actions/download-artifact@v4
         with:
           name: migration-artifact-${{ inputs.candidate_sha }}
           path: artifact
 
       - name: Verify artifact integrity checksum
-        if: steps.check.outputs.enabled == 'true'
+        if: steps.check.outputs.run == 'true'
         run: |
           cd artifact
           sha256sum -c migrations.tar.gz.sha256
 
       - name: Execute trusted server-side migration runner
-        if: steps.check.outputs.enabled == 'true'
+        if: steps.check.outputs.run == 'true'
         env:
           MIGRATION_SSH_KEY: ${{ secrets.MIGRATION_SSH_KEY }}
           MIGRATION_HOST_KEY: ${{ secrets.MIGRATION_HOST_KEY }}

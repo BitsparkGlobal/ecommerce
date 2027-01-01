@@ -1,4 +1,4 @@
-name: Release Pipeline
+  name: Release Pipeline
 
 on:
   push:
@@ -20,11 +20,14 @@ jobs:
     outputs:
       candidate_sha: ${{ steps.meta.outputs.sha }}
       expected_version: ${{ steps.meta.outputs.version }}
+      has_migrations: ${{ steps.meta.outputs.has_migrations }}
     steps:
-      - name: Checkout candidate commit
+      - name: Checkout candidate commit with history
         uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
 
-      - name: Verify required structure & extract version
+      - name: Verify required structure, version, and migration diff
         id: meta
         run: |
           test -f frontend/package.json
@@ -39,9 +42,19 @@ jobs:
             echo "::error::Version mismatch: frontend=$FE_VER backend=$BE_VER"
             exit 1
           fi
+          git fetch origin main
+          MIG_DIFF="$(git diff --name-only origin/main...HEAD -- backend/prisma/migrations/ backend/prisma/schema.prisma || true)"
+          if [ -n "$MIG_DIFF" ]; then
+            HAS_MIG="true"
+            echo "Migration/schema changes detected:"
+            echo "$MIG_DIFF"
+          else
+            HAS_MIG="false"
+            echo "No database migration changes compared to origin/main."
+          fi
           echo "sha=${{ github.sha }}" >> "$GITHUB_OUTPUT"
           echo "version=$BE_VER" >> "$GITHUB_OUTPUT"
-          echo "Candidate SHA=${{ github.sha }} Version=$BE_VER"
+          echo "has_migrations=$HAS_MIG" >> "$GITHUB_OUTPUT"
 
   security-checks:
     name: Secret & hygiene checks
@@ -109,6 +122,7 @@ jobs:
     uses: ./.github/workflows/production-migration.yml
     with:
       candidate_sha: ${{ needs.validate-source.outputs.candidate_sha }}
+      has_migrations: ${{ needs.validate-source.outputs.has_migrations }}
     secrets: inherit
 
   production-promotion:

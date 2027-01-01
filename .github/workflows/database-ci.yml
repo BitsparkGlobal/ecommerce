@@ -25,7 +25,7 @@ concurrency:
 
 jobs:
   database-matrix:
-    name: Database integration (${{ matrix.engine.name }})
+    name: Database integration & upgrade path (${{ matrix.engine.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -65,10 +65,11 @@ jobs:
       DATABASE_URL: mysql://root:ci_test_root_password@127.0.0.1:3306/ecommerce_test
 
     steps:
-      - name: Checkout exact candidate commit
+      - name: Checkout exact candidate commit with history
         uses: actions/checkout@v5
         with:
           ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 0
 
       - name: Setup Node.js 24
         uses: actions/setup-node@v5
@@ -83,7 +84,7 @@ jobs:
       - name: Validate Prisma schema & migration policy
         run: |
           npm run prisma:validate
-          node scripts/check-migrations.mjs
+          MIGRATION_BASE_REF=origin/main node scripts/check-migrations.mjs
 
       - name: Generate Prisma Client
         run: npm run prisma:generate
@@ -96,6 +97,50 @@ jobs:
 
       - name: Verify migration status
         run: npm run prisma:migrate:status
+
+      - name: Upgrade-path test (previous main migrations -> synthetic data -> candidate migrations)
+        env:
+          UPGRADE_DB_URL: mysql://root:ci_test_root_password@127.0.0.1:3306/ecommerce_upgrade_test
+        run: |
+          git fetch origin main
+          node --input-type=module -e '
+            import mariadb from "mariadb";
+            const conn = await mariadb.createConnection({
+              host: "127.0.0.1", port: 3306, user: "root", password: "ci_test_root_password",
+            });
+            await conn.query("CREATE DATABASE IF NOT EXISTS ecommerce_upgrade_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+            await conn.end();
+          '
+          PREV_DIR="$(mktemp -d)"
+          git archive origin/main backend/prisma | tar -x -C "$PREV_DIR"
+          ln -s "$(pwd)/node_modules" "$PREV_DIR/backend/node_modules"
+          cp prisma.config.ts "$PREV_DIR/backend/prisma.config.ts"
+          (cd "$PREV_DIR/backend" && DATABASE_URL="$UPGRADE_DB_URL" ./node_modules/.bin/prisma migrate deploy)
+          rm -rf "$PREV_DIR"
+          node --input-type=module -e '
+            import mariadb from "mariadb";
+            const conn = await mariadb.createConnection({
+              host: "127.0.0.1", port: 3306, user: "root", password: "ci_test_root_password", database: "ecommerce_upgrade_test",
+            });
+            await conn.query("INSERT INTO infrastructure_checks (verification_id, status, updated_at) VALUES (?, ?, NOW(3))", ["upgrade-sentinel-1", "preserved"]);
+            await conn.end();
+          '
+          DATABASE_URL="$UPGRADE_DB_URL" npm run prisma:migrate:deploy
+          DATABASE_URL="$UPGRADE_DB_URL" npm run prisma:migrate:deploy
+          DATABASE_URL="$UPGRADE_DB_URL" npm run prisma:migrate:status
+          node --input-type=module -e '
+            import mariadb from "mariadb";
+            const conn = await mariadb.createConnection({
+              host: "127.0.0.1", port: 3306, user: "root", password: "ci_test_root_password", database: "ecommerce_upgrade_test",
+            });
+            const rows = await conn.query("SELECT verification_id, status FROM infrastructure_checks WHERE verification_id = ?", ["upgrade-sentinel-1"]);
+            await conn.end();
+            if (rows.length !== 1 || rows[0].status !== "preserved") {
+              console.error("Upgrade-path sentinel record missing or corrupted!");
+              process.exit(1);
+            }
+            console.log("UPGRADE_PATH_VERIFIED: existing synthetic record survived candidate migrations intact.");
+          '
 
       - name: Run integration tests (CRUD, transactions, Unicode)
         run: npm run test:integration
