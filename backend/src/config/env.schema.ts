@@ -36,6 +36,54 @@ const envSchema = z.object({
   TRUST_PROXY: z
     .union([z.coerce.number().int().min(0).max(5), z.enum(['true', 'false'])])
     .default(0),
+
+  // Authentication & Cryptography (configured in Hostinger hPanel for production)
+  JWT_ACCESS_SECRET: z.string().min(32).optional(),
+  JWT_ISSUER: z.string().trim().min(1).default('bitspark-commerce-api'),
+  JWT_AUDIENCE: z.string().trim().min(1).default('bitspark-commerce-web'),
+  REFRESH_TOKEN_SECRET: z.string().min(32).optional(),
+  OTP_HMAC_SECRET: z.string().min(32).optional(),
+  AUTH_ENCRYPTION_KEY: z.string().min(32).optional(),
+  OWNER_BOOTSTRAP_EMAIL: z.string().trim().email().optional(),
+
+  // Token & Session Policies (seconds / counts)
+  AUTH_STAFF_ACCESS_TTL_SEC: z.coerce.number().int().min(60).max(1800).default(300),
+  AUTH_SHOPPER_ACCESS_TTL_SEC: z.coerce.number().int().min(60).max(3600).default(600),
+  AUTH_STAFF_IDLE_TTL_SEC: z.coerce.number().int().min(300).max(86400).default(1800),
+  AUTH_EMPLOYEE_IDLE_TTL_SEC: z.coerce.number().int().min(300).max(86400).default(3600),
+  AUTH_STAFF_ABS_TTL_SEC: z.coerce.number().int().min(3600).max(86400).default(43200),
+  AUTH_SESSION_TTL_SEC: z.coerce.number().int().min(3600).max(604800).default(86400),
+  AUTH_REMEMBER_ME_TTL_SEC: z.coerce.number().int().min(86400).max(2592000).default(2592000),
+  AUTH_TRUSTED_DEVICE_TTL_SEC: z.coerce.number().int().min(86400).max(7776000).default(2592000),
+  AUTH_OTP_TTL_SEC: z.coerce.number().int().min(60).max(1800).default(300),
+  AUTH_OTP_MAX_ATTEMPTS: z.coerce.number().int().min(3).max(10).default(5),
+  AUTH_OTP_RESEND_COOLDOWN_SEC: z.coerce.number().int().min(30).max(600).default(60),
+  AUTH_RESET_LINK_TTL_SEC: z.coerce.number().int().min(300).max(3600).default(900),
+
+  // Hostinger SMTP Email Integration
+  SMTP_HOST: z.string().trim().min(1).optional(),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(465),
+  SMTP_SECURE: z
+    .union([z.boolean(), z.enum(['true', 'false'])])
+    .transform((v) => v === true || v === 'true')
+    .default(true),
+  SMTP_USER: z.string().trim().min(1).optional(),
+  SMTP_PASSWORD: z.string().min(1).optional(),
+  MAIL_FROM_NAME: z.string().trim().min(1).default('Bitspark Global'),
+  MAIL_FROM_ADDRESS: z.string().trim().email().optional(),
+  MAIL_REPLY_TO: z.string().trim().email().optional(),
+
+  // Optional Redis (MySQL atomic fallback always active when disabled/unavailable)
+  REDIS_ENABLED: z
+    .union([z.boolean(), z.enum(['true', 'false'])])
+    .transform((v) => v === true || v === 'true')
+    .default(false),
+  REDIS_URL: z.string().trim().min(1).optional(),
+
+  // WebAuthn / Passkeys
+  WEBAUTHN_RP_ID: z.string().trim().min(1).optional(),
+  WEBAUTHN_RP_NAME: z.string().trim().min(1).default('Bitspark Global'),
+  WEBAUTHN_ORIGIN: z.string().trim().url().optional(),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;
