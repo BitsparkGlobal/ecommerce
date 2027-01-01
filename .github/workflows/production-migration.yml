@@ -32,10 +32,15 @@ jobs:
           HAS_KEY: ${{ secrets.MIGRATION_SSH_KEY != '' }}
           HAS_HOST_KEY: ${{ secrets.MIGRATION_HOST_KEY != '' }}
         run: |
-          if [ "$HAS_MIGRATIONS" != "true" ]; then
+          if [ "$HAS_MIGRATIONS" = "false" ]; then
             echo "run=false" >> "$GITHUB_OUTPUT"
             echo "No database migration changes detected in this release. Skipping remote migration safely."
             exit 0
+          fi
+
+          if [ "$HAS_MIGRATIONS" != "true" ]; then
+            echo "::error::FAIL-CLOSED: Invalid has_migrations flag ('$HAS_MIGRATIONS'). Expected exactly 'true' or 'false'."
+            exit 1
           fi
 
           if [ "$HAS_KEY" != "true" ] || [ "$HAS_HOST_KEY" != "true" ]; then

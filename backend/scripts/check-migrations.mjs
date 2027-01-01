@@ -98,7 +98,9 @@ if (baseRef) {
       }
     }
   } catch (error) {
-    console.warn(`Warning: unable to compare migrations against ${baseRef}: ${error.message}`);
+    fail(
+      `Unable to compare migrations against ${baseRef}: ${error instanceof Error ? error.message : 'Unknown error'}`,
+    );
   }
 }
 
