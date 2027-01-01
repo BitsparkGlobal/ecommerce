@@ -21,26 +21,42 @@ concurrency:
 
 jobs:
   backend-checks:
-    name: Validate, test, and build backend
+    name: Validate, test, and build (${{ matrix.engine.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        engine:
+          - name: mysql-8.4
+            image: mysql:8.4
+            health-cmd: mysqladmin ping -h 127.0.0.1 -pci_test_root_password
+            env-root-password: MYSQL_ROOT_PASSWORD
+            env-database: MYSQL_DATABASE
+          - name: mariadb-12.3
+            image: mariadb:12.3
+            health-cmd: healthcheck.sh --connect --innodb_initialized
+            env-root-password: MARIADB_ROOT_PASSWORD
+            env-database: MARIADB_DATABASE
     defaults:
       run:
         working-directory: backend
 
     services:
-      mysql:
-        image: mysql:8.4
+      db:
+        image: ${{ matrix.engine.image }}
         env:
           MYSQL_ROOT_PASSWORD: ci_test_root_password
+          MARIADB_ROOT_PASSWORD: ci_test_root_password
           MYSQL_DATABASE: ecommerce_test
+          MARIADB_DATABASE: ecommerce_test
         ports:
           - 3306:3306
         options: >-
-          --health-cmd="mysqladmin ping -h 127.0.0.1 -pci_test_root_password"
+          --health-cmd="${{ matrix.engine.health-cmd }}"
           --health-interval=10s
           --health-timeout=5s
-          --health-retries=10
+          --health-retries=12
 
     env:
       NODE_ENV: test
@@ -68,7 +84,10 @@ jobs:
       - name: Generate Prisma Client
         run: npm run prisma:generate
 
-      - name: Apply migrations to isolated test database
+      - name: Apply migrations to isolated database
+        run: npm run prisma:migrate:deploy
+
+      - name: Verify repeated migrate deploy is idempotent
         run: npm run prisma:migrate:deploy
 
       - name: Verify migration status
@@ -86,7 +105,7 @@ jobs:
       - name: Run unit tests
         run: npm run test
 
-      - name: Run integration tests (CRUD and transactions)
+      - name: Run integration tests (CRUD, transactions, Unicode)
         run: npm run test:integration
 
       - name: Run API e2e tests
@@ -97,6 +116,9 @@ jobs:
 
       - name: Build production bundle
         run: npm run build
+
+      - name: Verify production database script
+        run: node scripts/verify-production-database.mjs --mode=full --id=prod-verify-ci-${{ matrix.engine.name }}-${{ github.run_id }}
 
       - name: Smoke test compiled production server
         run: |
@@ -110,5 +132,6 @@ jobs:
             sleep 1
           done
           curl -fsS http://localhost:4000/api/v1/health | grep -q '"status":"ok"'
+          curl -fsS http://localhost:4000/api/v1/health | grep -q '"version":"'
           curl -fsS http://localhost:4000/api/v1/health/ready | grep -q '"status":"ok"'
           curl -fsS http://localhost:4000/api/v1/health/database | grep -q '"status":"ok"'

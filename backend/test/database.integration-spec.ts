@@ -95,4 +95,21 @@ describeWithDb('Database integration (CRUD & transactions)', () => {
     });
     expect(rolledBack).toBeNull();
   });
+
+  it('preserves UTF-8 Unicode characters and UTC timestamps', async () => {
+    const unicodeId = `test-unicode-${randomUUID()}-éüñ`;
+    createdIds.push(unicodeId);
+
+    const created = await prisma.infrastructureCheck.create({
+      data: { verificationId: unicodeId, status: 'ok' },
+    });
+
+    const found = await prisma.infrastructureCheck.findUnique({
+      where: { verificationId: unicodeId },
+    });
+
+    expect(found?.verificationId).toBe(unicodeId);
+    expect(found?.createdAt instanceof Date).toBe(true);
+    expect(found?.createdAt.getTime()).toBe(created.createdAt.getTime());
+  });
 });

@@ -10,7 +10,7 @@ function createMockResponse() {
   return { res: { status } as unknown as Response, status };
 }
 
-function createMockConfig(version = '0.1.1') {
+function createMockConfig(version = '0.1.2') {
   return {
     get: jest.fn().mockReturnValue(version),
   } as unknown as ConfigService<AppEnv, true>;
@@ -22,11 +22,11 @@ describe('HealthController', () => {
       {
         checkDatabase: jest.fn(),
       } as unknown as DatabaseHealthService,
-      createMockConfig('0.1.1'),
+      createMockConfig('0.1.2'),
     );
 
     expect(controller.check().status).toBe('ok');
-    expect(controller.check().version).toBe('0.1.1');
+    expect(controller.check().version).toBe('0.1.2');
     expect(controller.live().status).toBe('ok');
     expect(Number.isNaN(Date.parse(controller.check().timestamp))).toBe(false);
   });
@@ -36,14 +36,14 @@ describe('HealthController', () => {
       {
         checkDatabase: jest.fn().mockResolvedValue(true),
       } as unknown as DatabaseHealthService,
-      createMockConfig('0.1.1'),
+      createMockConfig('0.1.2'),
     );
     const { res, status } = createMockResponse();
 
     const body = await controller.ready(res);
     expect(status).toHaveBeenCalledWith(HttpStatus.OK);
     expect(body.status).toBe('ok');
-    expect(body.version).toBe('0.1.1');
+    expect(body.version).toBe('0.1.2');
   });
 
   it('returns 503 when database is unavailable', async () => {
@@ -51,7 +51,7 @@ describe('HealthController', () => {
       {
         checkDatabase: jest.fn().mockResolvedValue(false),
       } as unknown as DatabaseHealthService,
-      createMockConfig('0.1.1'),
+      createMockConfig('0.1.2'),
     );
     const { res, status } = createMockResponse();
 

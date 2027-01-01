@@ -111,18 +111,20 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
 
     let timer: NodeJS.Timeout | undefined;
     try {
+      // Verifies both database connectivity and minimum required schema availability
+      // without performing a full-table scan or running Prisma CLI on health requests.
       const result = await Promise.race([
-        this.$queryRaw`SELECT 1 AS ok`,
+        this.infrastructureCheck.findFirst({ select: { id: true } }),
         new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new Error('Database ping timeout')), timeoutMs);
+          timer = setTimeout(() => reject(new Error('Database readiness timeout')), timeoutMs);
         }),
       ]);
-      this.connected = Array.isArray(result);
+      this.connected = result === null || typeof result.id === 'number';
       return this.connected;
     } catch (error) {
       this.connected = false;
       const reason = error instanceof Error ? redactString(error.message) : 'Unknown error';
-      this.logger.warn(JSON.stringify({ event: 'database_ping_failed', error: reason }));
+      this.logger.warn(JSON.stringify({ event: 'database_readiness_failed', error: reason }));
       return false;
     } finally {
       if (timer) {
