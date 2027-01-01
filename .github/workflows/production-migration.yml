@@ -48,7 +48,7 @@ jobs:
 
       - name: Download migration artifact
         if: steps.check.outputs.run == 'true'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: migration-artifact-${{ inputs.candidate_sha }}
           path: artifact
