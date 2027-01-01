@@ -173,7 +173,7 @@ jobs:
 
       - name: Upload migration artifact
         if: matrix.engine.name == 'mariadb-12.3'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: migration-artifact-${{ github.sha }}
           path: |
