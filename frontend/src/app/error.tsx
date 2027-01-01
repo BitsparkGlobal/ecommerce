@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect } from 'react';
-import { logger } from '@/utils/logger';
 
 export default function GlobalError({
   error,
@@ -11,7 +10,12 @@ export default function GlobalError({
   reset: () => void;
 }) {
   useEffect(() => {
-    logger.error('global_error_boundary', { message: error.message, digest: error.digest });
+    if (process.env.NODE_ENV !== 'production') {
+      console.error('[bitspark-web] global_error_boundary', {
+        message: error.message,
+        digest: error.digest,
+      });
+    }
   }, [error]);
 
   return (
