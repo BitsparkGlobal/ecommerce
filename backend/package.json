@@ -44,7 +44,7 @@
   "devDependencies": {
     "@eslint/js": "^9.30.0",
     "@nestjs/cli": "^11.0.7",
-    "@nestjs/testing": "^11.2.16",
+    "@nestjs/testing": "^12.8.0",
     "@types/express": "^5.0.3",
     "@types/jest": "^30.0.0",
     "@types/node": "^24.19.5",
