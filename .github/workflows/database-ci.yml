@@ -1,0 +1,138 @@
+name: Database CI
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        required: false
+        type: string
+        default: ''
+  pull_request:
+    branches: [main, development]
+    paths:
+      - 'backend/prisma/**'
+      - 'backend/prisma.config.ts'
+      - 'backend/scripts/**'
+      - 'backend/test/database.integration-spec.ts'
+      - '.github/workflows/database-ci.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: database-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  database-matrix:
+    name: Database integration (${{ matrix.engine.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: true
+      matrix:
+        engine:
+          - name: mysql-8.4
+            image: mysql:8.4
+            health-cmd: mysqladmin ping -h 127.0.0.1 -pci_test_root_password
+          - name: mariadb-12.3
+            image: mariadb:12.3
+            health-cmd: healthcheck.sh --connect --innodb_initialized
+    defaults:
+      run:
+        working-directory: backend
+
+    services:
+      db:
+        image: ${{ matrix.engine.image }}
+        env:
+          MYSQL_ROOT_PASSWORD: ci_test_root_password
+          MARIADB_ROOT_PASSWORD: ci_test_root_password
+          MYSQL_DATABASE: ecommerce_test
+          MARIADB_DATABASE: ecommerce_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="${{ matrix.engine.health-cmd }}"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+
+    env:
+      NODE_ENV: test
+      PORT: '4000'
+      FRONTEND_URL: http://localhost:3000
+      DATABASE_URL: mysql://root:ci_test_root_password@127.0.0.1:3306/ecommerce_test
+
+    steps:
+      - name: Checkout exact candidate commit
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install dependencies (locked)
+        run: npm ci
+
+      - name: Validate Prisma schema & migration policy
+        run: |
+          npm run prisma:validate
+          node scripts/check-migrations.mjs
+
+      - name: Generate Prisma Client
+        run: npm run prisma:generate
+
+      - name: Apply migrations to empty database
+        run: npm run prisma:migrate:deploy
+
+      - name: Verify repeated migrate deploy is idempotent
+        run: npm run prisma:migrate:deploy
+
+      - name: Verify migration status
+        run: npm run prisma:migrate:status
+
+      - name: Run integration tests (CRUD, transactions, Unicode)
+        run: npm run test:integration
+
+      - name: Build production bundle
+        run: npm run build
+
+      - name: Run full verification script (synthetic data lifecycle)
+        run: node scripts/verify-production-database.mjs --mode=full --id=prod-verify-ci-${{ matrix.engine.name }}-${{ github.run_id }}
+
+      - name: Smoke test compiled server with schema-aware readiness
+        run: |
+          NODE_ENV=production PORT=4000 FRONTEND_URL=https://ecommerce.bitsparkglobal.com node dist/main.js &
+          SERVER_PID=$!
+          trap "kill $SERVER_PID 2>/dev/null || true" EXIT
+          for i in $(seq 1 15); do
+            if curl -fsS http://localhost:4000/api/v1/health/live > /dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          curl -fsS http://localhost:4000/api/v1/health | grep -q '"status":"ok"'
+          curl -fsS http://localhost:4000/api/v1/health | grep -q '"version":"'
+          curl -fsS http://localhost:4000/api/v1/health/ready | grep -q '"status":"ok"'
+          curl -fsS http://localhost:4000/api/v1/health/database | grep -q '"status":"ok"'
+
+      - name: Build migration-only artifact (mariadb-12.3 job)
+        if: matrix.engine.name == 'mariadb-12.3'
+        run: node scripts/build-migration-artifact.mjs
+
+      - name: Upload migration artifact
+        if: matrix.engine.name == 'mariadb-12.3'
+        uses: actions/upload-artifact@v4
+        with:
+          name: migration-artifact-${{ github.sha }}
+          path: |
+            backend/migration-artifact/migrations.tar.gz
+            backend/migration-artifact/migrations.tar.gz.sha256
+          retention-days: 7
+          if-no-files-found: error

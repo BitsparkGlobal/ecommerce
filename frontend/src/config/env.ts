@@ -7,7 +7,7 @@ const envSchema = z.object({
     .url()
     .transform((value) => value.replace(/\/+$/, ''))
     .optional(),
-  NEXT_PUBLIC_APP_VERSION: z.string().trim().min(1).max(64).default('0.1.2'),
+  NEXT_PUBLIC_APP_VERSION: z.string().trim().min(1).max(64).default('0.1.3'),
 });
 
 const parsed = envSchema.safeParse({

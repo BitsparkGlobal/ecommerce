@@ -1,0 +1,125 @@
+name: Release Pipeline
+
+on:
+  push:
+    branches: [development]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pipeline-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate-source:
+    name: Validate source structure & metadata
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      candidate_sha: ${{ steps.meta.outputs.sha }}
+      expected_version: ${{ steps.meta.outputs.version }}
+    steps:
+      - name: Checkout candidate commit
+        uses: actions/checkout@v5
+
+      - name: Verify required structure & extract version
+        id: meta
+        run: |
+          test -f frontend/package.json
+          test -f frontend/package-lock.json
+          test -f backend/package.json
+          test -f backend/package-lock.json
+          test -f backend/prisma/schema.prisma
+          test -f backend/prisma/migrations/migration_lock.toml
+          FE_VER="$(node -p "require('./frontend/package.json').version")"
+          BE_VER="$(node -p "require('./backend/package.json').version")"
+          if [ "$FE_VER" != "$BE_VER" ]; then
+            echo "::error::Version mismatch: frontend=$FE_VER backend=$BE_VER"
+            exit 1
+          fi
+          echo "sha=${{ github.sha }}" >> "$GITHUB_OUTPUT"
+          echo "version=$BE_VER" >> "$GITHUB_OUTPUT"
+          echo "Candidate SHA=${{ github.sha }} Version=$BE_VER"
+
+  security-checks:
+    name: Secret & hygiene checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: validate-source
+    steps:
+      - name: Checkout candidate commit
+        uses: actions/checkout@v5
+
+      - name: Verify no forbidden secret files are tracked
+        run: |
+          FORBIDDEN="$(git ls-files | grep -E '(^|/)\.env($|\.(local|development|test|production)$)|\.(pem|key)$|id_rsa|bitspark_ecommerce' || true)"
+          if [ -n "$FORBIDDEN" ]; then
+            echo "::error::Forbidden sensitive file(s) tracked: $FORBIDDEN"
+            exit 1
+          fi
+          echo "No sensitive files tracked."
+
+  frontend-ci:
+    needs: validate-source
+    uses: ./.github/workflows/frontend-ci.yml
+    with:
+      ref: ${{ needs.validate-source.outputs.candidate_sha }}
+
+  backend-ci:
+    needs: validate-source
+    uses: ./.github/workflows/backend-ci.yml
+    with:
+      ref: ${{ needs.validate-source.outputs.candidate_sha }}
+
+  database-ci:
+    needs: validate-source
+    uses: ./.github/workflows/database-ci.yml
+    with:
+      ref: ${{ needs.validate-source.outputs.candidate_sha }}
+
+  required-checks-gate:
+    name: Required Checks Gate (fail-closed)
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    if: always()
+    needs: [validate-source, security-checks, frontend-ci, backend-ci, database-ci]
+    steps:
+      - name: Verify every mandatory check succeeded
+        run: |
+          for pair in \
+            "validate-source:${{ needs.validate-source.result }}" \
+            "security-checks:${{ needs.security-checks.result }}" \
+            "frontend-ci:${{ needs.frontend-ci.result }}" \
+            "backend-ci:${{ needs.backend-ci.result }}" \
+            "database-ci:${{ needs.database-ci.result }}"; do
+            NAME="${pair%%:*}"
+            RESULT="${pair##*:}"
+            echo "$NAME => $RESULT"
+            if [ "$RESULT" != "success" ]; then
+              echo "::error::Mandatory check '$NAME' did not succeed (result='$RESULT'). Blocking migration and promotion."
+              exit 1
+            fi
+          done
+          echo "All mandatory checks succeeded. Gate OPEN."
+
+  production-migration:
+    needs: [validate-source, required-checks-gate]
+    uses: ./.github/workflows/production-migration.yml
+    with:
+      candidate_sha: ${{ needs.validate-source.outputs.candidate_sha }}
+    secrets: inherit
+
+  production-promotion:
+    needs: [validate-source, required-checks-gate, production-migration]
+    uses: ./.github/workflows/production-release.yml
+    with:
+      candidate_sha: ${{ needs.validate-source.outputs.candidate_sha }}
+    secrets: inherit
+
+  production-verification:
+    needs: [validate-source, production-promotion]
+    uses: ./.github/workflows/production-verification.yml
+    with:
+      expected_version: ${{ needs.validate-source.outputs.expected_version }}

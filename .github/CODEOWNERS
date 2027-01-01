@@ -1,0 +1,6 @@
+# Protect critical release, workflow, and database migration paths
+/.github/workflows/ @BitsparkGlobal
+/.github/CODEOWNERS @BitsparkGlobal
+/backend/prisma/migrations/ @BitsparkGlobal
+/backend/prisma.config.ts @BitsparkGlobal
+/backend/scripts/ @BitsparkGlobal

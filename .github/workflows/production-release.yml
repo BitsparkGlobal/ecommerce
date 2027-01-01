@@ -1,0 +1,50 @@
+name: Production Release Promotion
+
+on:
+  workflow_call:
+    inputs:
+      candidate_sha:
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: production-release
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    name: Fast-forward promote verified commit to main
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout repository with full history
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          ref: main
+          token: ${{ secrets.RELEASE_PROMOTION_TOKEN || github.token }}
+
+      - name: Verify and fast-forward promote exact candidate SHA
+        env:
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+        run: |
+          git fetch origin development main
+          CURRENT_MAIN="$(git rev-parse origin/main)"
+          if [ "$CURRENT_MAIN" = "$CANDIDATE_SHA" ]; then
+            echo "main already points to $CANDIDATE_SHA — no promotion needed."
+            exit 0
+          fi
+          if git merge-base --is-ancestor "$CANDIDATE_SHA" "$CURRENT_MAIN"; then
+            echo "::notice::Candidate $CANDIDATE_SHA is already an ancestor of main ($CURRENT_MAIN). Skipping stale promotion."
+            exit 0
+          fi
+          if ! git merge-base --is-ancestor "$CURRENT_MAIN" "$CANDIDATE_SHA"; then
+            echo "::error::Non-fast-forward promotion blocked (main=$CURRENT_MAIN, candidate=$CANDIDATE_SHA)."
+            exit 1
+          fi
+          git push origin "${CANDIDATE_SHA}:refs/heads/main"
+          echo "Promoted exact verified commit $CANDIDATE_SHA to main."

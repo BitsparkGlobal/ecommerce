@@ -2,64 +2,44 @@
 
 Monorepo containing two independently installable, buildable, testable, and deployable Node.js 24 applications:
 
-- `frontend/` — Next.js App Router (TypeScript strict, Tailwind CSS, TanStack Query, Zod)
-- `backend/` — NestJS API (TypeScript strict, Prisma ORM with MySQL/MariaDB adapter, Helmet, Throttler, Zod)
+- `frontend/` — Next.js App Router (`next build --webpack`, TypeScript strict, Tailwind CSS, TanStack Query, Zod)
+- `backend/` — NestJS API (TypeScript strict, Prisma 7 with `@prisma/adapter-mariadb`, Helmet, Throttler, Zod)
 
-## Target Production Topology
+## Live Production Topology
 
-| Application | Domain | Root Directory | Entry / Output |
+| Application | Domain | Root Directory | Branch |
 |---|---|---|---|
-| Frontend | `https://ecommerce.bitsparkglobal.com` | `frontend` | `.next` (`npm start`) |
-| Backend | `https://ecommercebac.bitsparkglobal.com` | `backend` | `dist/main.js` (`npm run start:prod`) |
+| Frontend | `https://ecommerce.bitsparkglobal.com` | `frontend` | `main` (promoted from `development`) |
+| Backend | `https://ecommercebac.bitsparkglobal.com` | `backend` | `main` (promoted from `development`) |
 
-API base path: `/api/v1`
-
-Health endpoints:
+Health endpoints (API base path `/api/v1`):
 - `GET /api/v1/health`
 - `GET /api/v1/health/live`
 - `GET /api/v1/health/ready`
 - `GET /api/v1/health/database`
 
-## Daily Developer Commands
+## Branch & Release Workflow
 
-### Backend (`cd backend`)
-```bash
-npm ci
-cp .env.example .env
-npm run prisma:validate
-npm run prisma:generate
-npm run prisma:migrate:dev
-npm run dev
-npm run format:check
-npm run lint
-npm run typecheck
-npm run test
-npm run test:integration
-npm run test:e2e
-npm run build
+See [deployment.md](deployment.md) for the complete beginner-friendly guide.
+
+```powershell
+git switch development
+git pull --ff-only origin development
+# make changes
+git add -- <specific-changed-files>
+git commit -m "Describe the change"
+git push origin development
 ```
 
-### Frontend (`cd frontend`)
-```bash
-npm ci
-cp .env.example .env.local
-npm run dev
-npm run format:check
-npm run lint
-npm run typecheck
-npm run test
-npm run build
-```
-
-## Branching & Deployment Workflow
-
-- Production branch: `main`
-- Working branches: `feature/frontend-*`, `feature/backend-*`, `feature/database-*`, `fix/*`, `hotfix/*`
-- Open pull requests targeting `main` and wait for `Frontend CI` and `Backend CI` to pass before merging.
-- Hostinger deploys `frontend/` and `backend/` independently from `main`.
-- Production database migrations must use `npx prisma migrate deploy` (never `migrate reset`, `migrate dev`, or `db push --accept-data-loss`).
+Pushing to `development` triggers `.github/workflows/pipeline.yml`:
+1. `validate-source` + `security-checks`
+2. Parallel `frontend-ci`, `backend-ci`, and `database-ci` (`mysql:8.4` + `mariadb:12.3`)
+3. `required-checks-gate` (fail-closed)
+4. `production-migration` (restricted server-side runner `~/bin/bitspark-migrate-runner`)
+5. `production-promotion` (fast-forward promotes exact verified commit SHA to `main`)
+6. `production-verification` (verifies live URLs, versions, and schema readiness)
 
 ## Rollback Strategy
 
-- **Application rollback:** Use `git revert <commit-sha>` and push to `main` (or restore a previous deployment in Hostinger hPanel).
-- **Database rollback:** Reverting application code does not automatically reverse schema migrations. Prefer backward-compatible expand-and-contract migrations and forward-fix migrations.
+- **Application rollback:** Use `git revert <commit-sha>` on `development` (or restore a previous Hostinger deployment).
+- **Database rollback:** Reverting application code does not reverse schema migrations. Use expand-and-contract and forward-fix migrations.

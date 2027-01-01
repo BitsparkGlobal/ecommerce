@@ -2,8 +2,17 @@ name: Production Verification
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
+    inputs:
+      expected_version:
+        required: false
+        type: string
+        default: ''
+  workflow_call:
+    inputs:
+      expected_version:
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -20,40 +29,51 @@ jobs:
     env:
       FRONTEND_URL: https://ecommerce.bitsparkglobal.com
       BACKEND_URL: https://ecommercebac.bitsparkglobal.com
+      EXPECTED_VERSION: ${{ inputs.expected_version }}
 
     steps:
-      - name: Poll and verify backend health endpoints
+      - name: Poll and verify backend health, version, and schema readiness
         run: |
-          echo "Checking backend health, live, ready, and database endpoints..."
-          for attempt in $(seq 1 12); do
-            HEALTH_OK=0
-            LIVE_OK=0
-            READY_OK=0
-            DB_OK=0
-            curl -fsS --max-time 10 "$BACKEND_URL/api/v1/health" | grep -q '"status":"ok"' && curl -fsS --max-time 10 "$BACKEND_URL/api/v1/health" | grep -q '"version":"' && HEALTH_OK=1 || true
-            curl -fsS --max-time 10 "$BACKEND_URL/api/v1/health/live" | grep -q '"status":"ok"' && LIVE_OK=1 || true
-            curl -fsS --max-time 10 "$BACKEND_URL/api/v1/health/ready" | grep -q '"status":"ok"' && READY_OK=1 || true
-            curl -fsS --max-time 10 "$BACKEND_URL/api/v1/health/database" | grep -q '"status":"ok"' && DB_OK=1 || true
-            if [ "$HEALTH_OK" -eq 1 ] && [ "$LIVE_OK" -eq 1 ] && [ "$READY_OK" -eq 1 ] && [ "$DB_OK" -eq 1 ]; then
-              echo "All backend health endpoints are healthy (attempt $attempt)."
+          for attempt in $(seq 1 16); do
+            HEALTH_JSON="$(curl -fsS --max-time 10 "$BACKEND_URL/api/v1/health" || true)"
+            LIVE_JSON="$(curl -fsS --max-time 10 "$BACKEND_URL/api/v1/health/live" || true)"
+            READY_JSON="$(curl -fsS --max-time 10 "$BACKEND_URL/api/v1/health/ready" || true)"
+            DB_JSON="$(curl -fsS --max-time 10 "$BACKEND_URL/api/v1/health/database" || true)"
+
+            OK=1
+            echo "$HEALTH_JSON" | grep -q '"status":"ok"' || OK=0
+            echo "$LIVE_JSON" | grep -q '"status":"ok"' || OK=0
+            echo "$READY_JSON" | grep -q '"status":"ok"' || OK=0
+            echo "$DB_JSON" | grep -q '"status":"ok"' || OK=0
+
+            if [ -n "$EXPECTED_VERSION" ]; then
+              echo "$HEALTH_JSON" | grep -q "\"version\":\"$EXPECTED_VERSION\"" || OK=0
+            else
+              echo "$HEALTH_JSON" | grep -q '"version":"' || OK=0
+            fi
+
+            if [ "$OK" -eq 1 ]; then
+              echo "All backend endpoints healthy (attempt $attempt): $HEALTH_JSON"
               exit 0
             fi
-            echo "Attempt $attempt incomplete (health=$HEALTH_OK live=$LIVE_OK ready=$READY_OK db=$DB_OK). Retrying in 15s..."
+            echo "Attempt $attempt waiting for healthy deployment..."
             sleep 15
           done
-          echo "::error::Backend health verification did not pass within bounded polling window."
+          echo "::error::Backend verification failed or expected version mismatch."
           exit 1
 
-      - name: Verify frontend HTTPS response
+      - name: Verify frontend HTTPS response and version
         run: |
-          echo "Checking frontend URL: $FRONTEND_URL"
-          for attempt in $(seq 1 8); do
-            if curl -fsSL --max-time 10 "$FRONTEND_URL" | grep -q 'Bitspark Global'; then
-              echo "Frontend is reachable and serving Bitspark Global markup (attempt $attempt)."
-              exit 0
+          for attempt in $(seq 1 12); do
+            PAGE="$(curl -fsSL --max-time 10 "$FRONTEND_URL" || true)"
+            if echo "$PAGE" | grep -q 'Bitspark Global'; then
+              if [ -z "$EXPECTED_VERSION" ] || echo "$PAGE" | grep -q "$EXPECTED_VERSION"; then
+                echo "Frontend healthy and serving expected version (attempt $attempt)."
+                exit 0
+              fi
             fi
-            echo "Attempt $attempt failed. Retrying in 15s..."
+            echo "Attempt $attempt waiting for frontend deployment..."
             sleep 15
           done
-          echo "::error::Frontend verification failed."
+          echo "::error::Frontend verification failed or expected version mismatch."
           exit 1

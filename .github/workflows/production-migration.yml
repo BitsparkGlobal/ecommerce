@@ -1,0 +1,64 @@
+name: Production Migration
+
+on:
+  workflow_call:
+    inputs:
+      candidate_sha:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-release
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    name: Execute restricted production migration
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+
+    steps:
+      - name: Check migration automation secret configuration
+        id: check
+        env:
+          HAS_KEY: ${{ secrets.MIGRATION_SSH_KEY != '' }}
+          HAS_HOST_KEY: ${{ secrets.MIGRATION_HOST_KEY != '' }}
+        run: |
+          if [ "$HAS_KEY" = "true" ] && [ "$HAS_HOST_KEY" = "true" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Restricted MIGRATION_SSH_KEY/MIGRATION_HOST_KEY secrets are not configured yet; skipping remote migration step."
+          fi
+
+      - name: Download migration artifact
+        if: steps.check.outputs.enabled == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: migration-artifact-${{ inputs.candidate_sha }}
+          path: artifact
+
+      - name: Verify artifact integrity checksum
+        if: steps.check.outputs.enabled == 'true'
+        run: |
+          cd artifact
+          sha256sum -c migrations.tar.gz.sha256
+
+      - name: Execute trusted server-side migration runner
+        if: steps.check.outputs.enabled == 'true'
+        env:
+          MIGRATION_SSH_KEY: ${{ secrets.MIGRATION_SSH_KEY }}
+          MIGRATION_HOST_KEY: ${{ secrets.MIGRATION_HOST_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$MIGRATION_SSH_KEY" > ~/.ssh/migration_key
+          chmod 600 ~/.ssh/migration_key
+          printf '%s\n' "$MIGRATION_HOST_KEY" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+          trap 'rm -f ~/.ssh/migration_key ~/.ssh/known_hosts' EXIT
+          ssh -i ~/.ssh/migration_key -p 65002 -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            u344760144@156.67.222.253 < artifact/migrations.tar.gz
