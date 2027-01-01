@@ -25,6 +25,7 @@ import {
   resolveDashboardRoute,
   ROLE_CODES,
 } from '../identity/identity.service';
+import { resolveFrontendOrigin } from '../../config/env.schema';
 import { MailService } from '../mail/mail.service';
 import { SecurityService } from '../security/security.service';
 import type { AuthNextStep, AuthUser, RequestMeta } from './auth.types';
@@ -68,9 +69,10 @@ export class AuthService {
     private readonly mfa: MfaService,
     private readonly passkeys: PasskeyService,
   ) {
-    this.frontendUrl = (
-      this.config.get('FRONTEND_URL', { infer: true }) ?? 'http://localhost:3000'
-    ).replace(/\/+$/, '');
+    this.frontendUrl = resolveFrontendOrigin({
+      NODE_ENV: this.config.get('NODE_ENV', { infer: true }),
+      FRONTEND_URL: this.config.get('FRONTEND_URL', { infer: true }),
+    }).replace(/\/+$/, '');
     this.refreshSecret =
       this.config.get('REFRESH_TOKEN_SECRET', { infer: true }) ??
       'dev-only-insecure-refresh-secret-change-me';

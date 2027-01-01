@@ -88,6 +88,19 @@ const envSchema = z.object({
 
 export type AppEnv = z.infer<typeof envSchema>;
 
+function isLocalhostUrl(url: string): boolean {
+  try {
+    const hostname = new URL(url).hostname.toLowerCase();
+    return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1';
+  } catch {
+    return false;
+  }
+}
+
+function isPlaceholderSecret(value: string): boolean {
+  return /replace-with|placeholder|dev-only|changeme|example/i.test(value);
+}
+
 export function validateEnv(config: Record<string, unknown>): AppEnv {
   const parsed = envSchema.safeParse(config);
 
@@ -100,12 +113,50 @@ export function validateEnv(config: Record<string, unknown>): AppEnv {
 
   const data = parsed.data;
 
-  if (data.NODE_ENV === 'production' && !data.DATABASE_URL) {
-    throw new Error('Invalid environment configuration: DATABASE_URL is required in production');
-  }
-
-  if (data.NODE_ENV === 'production' && !data.FRONTEND_URL) {
-    throw new Error('Invalid environment configuration: FRONTEND_URL is required in production');
+  if (data.NODE_ENV === 'production') {
+    if (!data.DATABASE_URL) {
+      throw new Error('Invalid environment configuration: DATABASE_URL is required in production');
+    }
+    if (!data.FRONTEND_URL) {
+      throw new Error('Invalid environment configuration: FRONTEND_URL is required in production');
+    }
+    if (isLocalhostUrl(data.FRONTEND_URL) || !data.FRONTEND_URL.startsWith('https://')) {
+      throw new Error(
+        'Invalid environment configuration: FRONTEND_URL must be an HTTPS non-localhost origin in production',
+      );
+    }
+    if (data.API_URL && (isLocalhostUrl(data.API_URL) || !data.API_URL.startsWith('https://'))) {
+      throw new Error(
+        'Invalid environment configuration: API_URL must be an HTTPS non-localhost URL in production',
+      );
+    }
+    if (
+      data.WEBAUTHN_ORIGIN &&
+      (isLocalhostUrl(data.WEBAUTHN_ORIGIN) || !data.WEBAUTHN_ORIGIN.startsWith('https://'))
+    ) {
+      throw new Error(
+        'Invalid environment configuration: WEBAUTHN_ORIGIN must be an HTTPS non-localhost origin in production',
+      );
+    }
+    if (data.WEBAUTHN_RP_ID && data.WEBAUTHN_RP_ID.toLowerCase() === 'localhost') {
+      throw new Error(
+        'Invalid environment configuration: WEBAUTHN_RP_ID cannot be localhost in production',
+      );
+    }
+    const secretKeys = [
+      'JWT_ACCESS_SECRET',
+      'REFRESH_TOKEN_SECRET',
+      'OTP_HMAC_SECRET',
+      'AUTH_ENCRYPTION_KEY',
+    ] as const;
+    for (const key of secretKeys) {
+      const value = data[key];
+      if (value && isPlaceholderSecret(value)) {
+        throw new Error(
+          `Invalid environment configuration: ${key} must not use a placeholder value in production`,
+        );
+      }
+    }
   }
 
   return data;
