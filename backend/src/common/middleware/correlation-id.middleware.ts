@@ -2,7 +2,7 @@ import { Injectable, NestMiddleware } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 
-export const CORRELATION_ID_HEADER = 'x-request-id';
+const CORRELATION_ID_HEADER = 'x-request-id';
 
 export interface RequestWithCorrelation extends Request {
   correlationId?: string;

@@ -7,7 +7,7 @@
   },
   "scripts": {
     "dev": "nest start --watch",
-    "build": "npm run prisma:generate && nest build -p tsconfig.build.json",
+    "build": "npm run prisma:generate && nest build -p tsconfig.build.json && node scripts/write-release-info.mjs",
     "start": "node dist/main.js",
     "start:prod": "node scripts/start-prod.mjs",
     "lint": "eslint \"src/**/*.ts\" \"test/**/*.ts\" \"prisma/**/*.ts\"",

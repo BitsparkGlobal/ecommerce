@@ -17,18 +17,22 @@ function createMockConfig(version = '0.1.3') {
 }
 
 describe('HealthController', () => {
-  it('returns ok and version for health and live checks', () => {
+  it('returns ok, version, and release for health and live checks', () => {
     const controller = new HealthController(
       {
         checkDatabase: jest.fn(),
       } as unknown as DatabaseHealthService,
       createMockConfig('0.1.3'),
     );
+    const { res } = createMockResponse();
+    (res as unknown as { setHeader: jest.Mock }).setHeader = jest.fn();
 
-    expect(controller.check().status).toBe('ok');
-    expect(controller.check().version).toBe('0.1.3');
-    expect(controller.live().status).toBe('ok');
-    expect(Number.isNaN(Date.parse(controller.check().timestamp))).toBe(false);
+    const health = controller.check(res);
+    expect(health.status).toBe('ok');
+    expect(health.version).toBe('0.1.3');
+    expect(typeof health.release).toBe('string');
+    expect(controller.live(res).status).toBe('ok');
+    expect(Number.isNaN(Date.parse(health.timestamp))).toBe(false);
   });
 
   it('returns 200 when database is ready', async () => {
@@ -39,6 +43,7 @@ describe('HealthController', () => {
       createMockConfig('0.1.3'),
     );
     const { res, status } = createMockResponse();
+    (res as unknown as { setHeader: jest.Mock }).setHeader = jest.fn();
 
     const body = await controller.ready(res);
     expect(status).toHaveBeenCalledWith(HttpStatus.OK);
@@ -54,6 +59,7 @@ describe('HealthController', () => {
       createMockConfig('0.1.3'),
     );
     const { res, status } = createMockResponse();
+    (res as unknown as { setHeader: jest.Mock }).setHeader = jest.fn();
 
     const body = await controller.database(res);
     expect(status).toHaveBeenCalledWith(HttpStatus.SERVICE_UNAVAILABLE);

@@ -7,9 +7,17 @@ on:
         required: false
         type: string
         default: ''
+      expected_release:
+        required: false
+        type: string
+        default: ''
   workflow_call:
     inputs:
       expected_version:
+        required: false
+        type: string
+        default: ''
+      expected_release:
         required: false
         type: string
         default: ''
@@ -30,15 +38,20 @@ jobs:
       FRONTEND_URL: https://ecommerce.bitsparkglobal.com
       BACKEND_URL: https://ecommercebac.bitsparkglobal.com
       EXPECTED_VERSION: ${{ inputs.expected_version }}
+      EXPECTED_RELEASE: ${{ inputs.expected_release }}
 
     steps:
-      - name: Poll and verify backend health, version, and schema readiness
+      - name: Poll and verify backend health, version, release, and schema readiness
         run: |
-          for attempt in $(seq 1 16); do
-            HEALTH_JSON="$(curl -fsS --max-time 10 "$BACKEND_URL/api/v1/health" || true)"
-            LIVE_JSON="$(curl -fsS --max-time 10 "$BACKEND_URL/api/v1/health/live" || true)"
-            READY_JSON="$(curl -fsS --max-time 10 "$BACKEND_URL/api/v1/health/ready" || true)"
-            DB_JSON="$(curl -fsS --max-time 10 "$BACKEND_URL/api/v1/health/database" || true)"
+          SHORT_RELEASE=""
+          if [ -n "$EXPECTED_RELEASE" ]; then
+            SHORT_RELEASE="$(printf '%s' "$EXPECTED_RELEASE" | cut -c1-12 | tr '[:upper:]' '[:lower:]')"
+          fi
+          for attempt in $(seq 1 20); do
+            HEALTH_JSON="$(curl -fsS --max-time 10 -H 'Cache-Control: no-cache' "$BACKEND_URL/api/v1/health" || true)"
+            LIVE_JSON="$(curl -fsS --max-time 10 -H 'Cache-Control: no-cache' "$BACKEND_URL/api/v1/health/live" || true)"
+            READY_JSON="$(curl -fsS --max-time 10 -H 'Cache-Control: no-cache' "$BACKEND_URL/api/v1/health/ready" || true)"
+            DB_JSON="$(curl -fsS --max-time 10 -H 'Cache-Control: no-cache' "$BACKEND_URL/api/v1/health/database" || true)"
 
             OK=1
             echo "$HEALTH_JSON" | grep -q '"status":"ok"' || OK=0
@@ -52,28 +65,44 @@ jobs:
               echo "$HEALTH_JSON" | grep -q '"version":"' || OK=0
             fi
 
+            if [ -n "$SHORT_RELEASE" ]; then
+              echo "$HEALTH_JSON" | grep -q "\"release\":\"$SHORT_RELEASE\"" || OK=0
+            fi
+
             if [ "$OK" -eq 1 ]; then
-              echo "All backend endpoints healthy (attempt $attempt): $HEALTH_JSON"
+              echo "All backend endpoints healthy and matching release (attempt $attempt): $HEALTH_JSON"
               exit 0
             fi
-            echo "Attempt $attempt waiting for healthy deployment..."
+            echo "Attempt $attempt waiting for healthy deployment (expected release=${SHORT_RELEASE:-any}): $HEALTH_JSON"
             sleep 15
           done
-          echo "::error::Backend verification failed or expected version mismatch."
+          echo "::error::Backend verification failed, stale deployment detected, or expected version/release mismatch."
           exit 1
 
-      - name: Verify frontend HTTPS response and version
+      - name: Verify frontend HTTPS response, version, and release
         run: |
-          for attempt in $(seq 1 12); do
-            PAGE="$(curl -fsSL --max-time 10 "$FRONTEND_URL" || true)"
+          SHORT_RELEASE=""
+          if [ -n "$EXPECTED_RELEASE" ]; then
+            SHORT_RELEASE="$(printf '%s' "$EXPECTED_RELEASE" | cut -c1-12 | tr '[:upper:]' '[:lower:]')"
+          fi
+          for attempt in $(seq 1 16); do
+            PAGE="$(curl -fsSL --max-time 10 -H 'Cache-Control: no-cache' "$FRONTEND_URL" || true)"
             if echo "$PAGE" | grep -q 'Bitspark Global'; then
-              if [ -z "$EXPECTED_VERSION" ] || echo "$PAGE" | grep -q "$EXPECTED_VERSION"; then
-                echo "Frontend healthy and serving expected version (attempt $attempt)."
+              VER_OK=1
+              REL_OK=1
+              if [ -n "$EXPECTED_VERSION" ]; then
+                echo "$PAGE" | grep -q "$EXPECTED_VERSION" || VER_OK=0
+              fi
+              if [ -n "$SHORT_RELEASE" ]; then
+                echo "$PAGE" | grep -q "$SHORT_RELEASE" || REL_OK=0
+              fi
+              if [ "$VER_OK" -eq 1 ] && [ "$REL_OK" -eq 1 ]; then
+                echo "Frontend healthy and serving expected version/release (attempt $attempt)."
                 exit 0
               fi
             fi
-            echo "Attempt $attempt waiting for frontend deployment..."
+            echo "Attempt $attempt waiting for frontend deployment (expected release=${SHORT_RELEASE:-any})..."
             sleep 15
           done
-          echo "::error::Frontend verification failed or expected version mismatch."
+          echo "::error::Frontend verification failed, stale deployment detected, or expected version/release mismatch."
           exit 1
