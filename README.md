@@ -18,6 +18,45 @@ Health endpoints (API base path `/api/v1`):
 - `GET /api/v1/health/ready`
 - `GET /api/v1/health/database`
 
+## Repository Structure
+
+```text
+ecommerce/
+├── .github/                  # Workflows, CODEOWNERS, PR template, Dependabot
+├── frontend/                 # Next.js App Router web app (feature-based src/)
+│   ├── src/app/              # Routes, layout, error/loading/not-found boundaries
+│   ├── src/config/           # Zod-validated public environment config
+│   ├── src/features/health/  # Health dashboard component & service
+│   ├── src/lib/api/          # Shared fetch API client
+│   ├── src/providers/        # React Query provider
+│   └── src/styles/           # Global Tailwind CSS styles
+├── backend/                  # NestJS modular API
+│   ├── prisma/               # Prisma schema, migrations, dev seed script
+│   ├── scripts/              # Migration policy/artifact & prod helper scripts
+│   └── src/
+│       ├── common/           # Filters, interceptors, middleware, redaction util
+│       ├── config/           # Zod environment validation schema
+│       ├── database/         # PrismaModule, PrismaService, DatabaseHealthService
+│       └── modules/health/   # Health endpoints module
+├── deployment.md             # Beginner-friendly developer & deployment guide
+└── README.md
+```
+
+## Available Scripts
+
+- **Frontend (`frontend/`):** `dev`, `build` (`next build --webpack`), `start`, `lint`, `format:check`, `format`, `typecheck`, `test`, `test:e2e`
+- **Backend (`backend/`):** `dev`, `build`, `start`, `start:prod`, `lint`, `format:check`, `format`, `typecheck`, `test`, `test:e2e`, `test:integration`, `prisma:generate`, `prisma:validate`, `prisma:migrate:dev`, `prisma:migrate:deploy`, `prisma:migrate:status`, `prisma:seed`
+
+## Environment Variable Names
+
+- **Frontend (`frontend/.env.example`):** `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_APP_VERSION`
+- **Backend (`backend/.env.example`):** `NODE_ENV`, `PORT`, `APP_VERSION`, `FRONTEND_URL`, `API_URL`, `DATABASE_URL`, `DB_CONNECTION_LIMIT`, `DB_CONNECT_TIMEOUT_MS`, `LOG_LEVEL`, `REQUEST_TIMEOUT_MS`, `THROTTLE_TTL_MS`, `THROTTLE_LIMIT`, `TRUST_PROXY`
+
+## Testing & Verification
+
+- **Frontend:** Node built-in test runner (`tests/*.unit.test.ts`), HTTP smoke E2E (`tests/smoke.e2e.ts`), ESLint, Prettier, strict TypeScript.
+- **Backend:** Jest unit tests (`src/**/*.spec.ts`), Supertest E2E (`test/health.e2e-spec.ts`), real MySQL 8.4 & MariaDB 12.3 integration + upgrade-path tests in CI (`test/database.integration-spec.ts`).
+
 ## Branch & Release Workflow
 
 See [deployment.md](deployment.md) for the complete beginner-friendly guide.

@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
-import { QueryProvider } from '@/components/shared/query-provider';
+import { QueryProvider } from '@/providers/query-provider';
 import '@/styles/globals.css';
 
 export const metadata: Metadata = {

@@ -2,9 +2,16 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { publicConfig } from '@/config/env';
-import { fetchBackendHealth, fetchDatabaseHealth } from '@/services/health.service';
+import { fetchBackendHealth, fetchDatabaseHealth } from '@/features/health/services/health.service';
 
 type CheckState = 'checking' | 'healthy' | 'unavailable';
+
+function resolveCheckState(isFetching: boolean, status?: 'ok' | 'error'): CheckState {
+  if (isFetching) {
+    return 'checking';
+  }
+  return status === 'ok' ? 'healthy' : 'unavailable';
+}
 
 function StatusBadge({ state, label }: { state: CheckState; label: string }) {
   const styles: Record<CheckState, string> = {
@@ -69,18 +76,8 @@ export function StatusDashboard() {
   });
 
   const isChecking = backendQuery.isFetching || databaseQuery.isFetching;
-
-  const backendState: CheckState = backendQuery.isFetching
-    ? 'checking'
-    : backendQuery.data?.status === 'ok'
-      ? 'healthy'
-      : 'unavailable';
-
-  const databaseState: CheckState = databaseQuery.isFetching
-    ? 'checking'
-    : databaseQuery.data?.status === 'ok'
-      ? 'healthy'
-      : 'unavailable';
+  const backendState = resolveCheckState(backendQuery.isFetching, backendQuery.data?.status);
+  const databaseState = resolveCheckState(databaseQuery.isFetching, databaseQuery.data?.status);
 
   const overallState: CheckState = isChecking
     ? 'checking'

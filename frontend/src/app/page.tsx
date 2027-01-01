@@ -1,4 +1,4 @@
-import { StatusDashboard } from '@/components/shared/status-dashboard';
+import { StatusDashboard } from '@/features/health/components/status-dashboard';
 
 export default function HomePage() {
   return (
