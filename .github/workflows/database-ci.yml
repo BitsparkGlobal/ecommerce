@@ -112,7 +112,7 @@ jobs:
             await conn.end();
           '
           PREV_DIR="$(mktemp -d)"
-          git archive origin/main backend/prisma | tar -x -C "$PREV_DIR"
+          git -C .. archive origin/main backend/prisma | tar -x -C "$PREV_DIR"
           ln -s "$(pwd)/node_modules" "$PREV_DIR/backend/node_modules"
           cp prisma.config.ts "$PREV_DIR/backend/prisma.config.ts"
           (cd "$PREV_DIR/backend" && DATABASE_URL="$UPGRADE_DB_URL" ./node_modules/.bin/prisma migrate deploy)
